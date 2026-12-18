@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Emberfall Duels — a card battler against the Cinder Warden</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-user-select: none; user-select: none; }
+  html, body { height: 100%; }
+  body {
+    font-family: Georgia, "Times New Roman", serif; color: #f3e2c7; overflow: hidden;
+    background:
+      radial-gradient(1100px 520px at 50% -8%, #a86a34 0%, transparent 60%),
+      radial-gradient(900px 600px at 50% 112%, #6e3a4a 0%, transparent 62%),
+      radial-gradient(closest-side at 50% 46%, #7c4a26 0%, #54300f 78%, #38200c 100%);
+  }
+  #table { position: relative; width: min(1280px, 100vw); height: min(800px, 100vh); margin: 0 auto; }
+  /* felt oval */
+  #felt {
+    position: absolute; inset: 86px 46px 118px; border-radius: 50% / 46%;
+    background:
+      radial-gradient(closest-side at 50% 42%, rgba(255,220,150,.20), transparent 70%),
+      radial-gradient(closest-side, #2e7a4e 0%, #1f5c3a 62%, #14402a 100%);
+    border: 3px solid #c98f3d;
+    box-shadow: inset 0 0 0 6px #3a2008, inset 0 0 90px rgba(0,0,0,.75), 0 18px 50px rgba(0,0,0,.6);
+  }
+  #felt::after {
+    content: "✦"; position: absolute; inset: 0; display: grid; place-items: center;
+    font-size: 190px; color: rgba(255,190,110,.055); pointer-events: none;
+  }
+  .row { position: absolute; left: 0; right: 0; display: flex; justify-content: center; align-items: center; gap: 14px; }
+  #opp-hand { top: 6px; height: 74px; }
+  #opp-board { top: 216px; height: 128px; }
+  #my-board { bottom: 232px; height: 128px; }
+  #my-hand { bottom: 14px; height: 168px; align-items: flex-end; }
+  .board-label {
+    position: absolute; left: 64px; font-size: 11px; letter-spacing: .28em; text-transform: uppercase;
+    color: rgba(255,240,210,.75);
+  }
+  /* ---------- heroes ---------- */
+  .hero {
+    position: absolute; width: 118px; text-align: center; z-index: 5;
+  }
+  #opp-hero { top: 78px; width: 190px; left: 50%; transform: translateX(-50%); }
+  #my-hero { bottom: 182px; left: 16px; width: 158px; }
+  .portrait {
+    width: 86px; height: 86px; margin: 0 auto; border-radius: 50%; position: relative;
+    display: grid; place-items: center; font-size: 44px; cursor: pointer;
+    border: 3px solid #c98f3d; box-shadow: 0 0 0 4px #241009, 0 8px 22px rgba(0,0,0,.65);
+    transition: transform .15s, box-shadow .15s;
+  }
+  #opp-hero .portrait { background: radial-gradient(circle at 35% 30%, #7d3b5e, #33162a 72%); color: #f6c9dd; }
+  #my-hero .portrait { background: radial-gradient(circle at 35% 30%, #b85c1e, #4d2008 74%); color: #ffe3ae; }
+  .hero .name { margin-top: 4px; font-size: 14px; white-space: nowrap; letter-spacing: .06em; text-shadow: 0 2px 4px #000; }
+  .hero .sub { font-size: 9.5px; letter-spacing: .12em; white-space: nowrap; text-transform: uppercase; color: rgba(243,226,199,.55); }
+  .hp {
+    position: absolute; right: -6px; bottom: -4px; width: 34px; height: 34px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #e8483f, #8c1610 75%); border: 2px solid #f0b27a;
+    display: grid; place-items: center; font-weight: bold; font-size: 16px; color: #fff;
+    box-shadow: 0 3px 8px rgba(0,0,0,.6);
+  }
+  .targetable { box-shadow: 0 0 0 3px #ffd76a, 0 0 26px 6px rgba(255,190,60,.75) !important; cursor: crosshair; }
+  .shake { animation: shake .38s; }
+  @keyframes shake { 20% { transform: translateX(-5px); } 45% { transform: translateX(5px); } 70% { transform: translateX(-3px); } }
+  /* ---------- cards ---------- */
+  .card {
+    width: 112px; height: 156px; border-radius: 11px; position: relative; flex: none;
+    background: linear-gradient(165deg, #f7e7c8, #e8cf9f 55%, #d9b878);
+    border: 2px solid #7c5220; color: #3a2410; padding: 6px 7px;
+    box-shadow: 0 7px 16px rgba(0,0,0,.55), inset 0 0 0 2px rgba(255,255,255,.35);
+    transition: transform .16s ease, box-shadow .16s ease;
+  }
+  .card .cost {
+    position: absolute; top: -8px; left: -8px; width: 30px; height: 30px; z-index: 3;
+    background: radial-gradient(circle at 35% 30%, #ffb84d, #c25e10 78%);
+    border: 2px solid #ffe0ae; border-radius: 50% 50% 50% 4px; transform: rotate(-45deg);
+    display: grid; place-items: center; box-shadow: 0 3px 7px rgba(0,0,0,.5);
+  }
+  .card .cost b { transform: rotate(45deg); color: #fff7e8; font-size: 16px; text-shadow: 0 1px 2px #7a3403; }
+  .card .art {
+    height: 62px; border-radius: 7px; border: 1.5px solid rgba(90,55,15,.55);
+    display: grid; place-items: center; font-size: 38px; position: relative; overflow: hidden;
+  }
+  .card .art::after { content: ""; position: absolute; inset: 0;
+    background: repeating-radial-gradient(circle at 50% 120%, transparent 0 9px, rgba(255,255,255,.09) 9px 10px); }
+  .card .cname { font-size: 12.5px; font-weight: bold; text-align: center; margin-top: 4px; line-height: 1.1; min-height: 27px; }
+  .card .ctext { font-size: 10.5px; text-align: center; line-height: 1.25; color: #5b3a16; min-height: 26px; }
+  .card .stats { position: absolute; left: 6px; right: 6px; bottom: 5px; display: flex; justify-content: space-between; }
+  .pip { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+    font-weight: bold; font-size: 15px; color: #fff; border: 2px solid rgba(255,240,210,.85);
+    box-shadow: 0 2px 5px rgba(0,0,0,.45); }
+  .pip.atk { background: radial-gradient(circle at 35% 30%, #e8a13c, #9c5410 78%); }
+  .pip.life { background: radial-gradient(circle at 35% 30%, #d94a3e, #8c1610 78%); }
+  .pip.hurt { color: #ffd2cc; }
+  .card.spell { background: linear-gradient(165deg, #dfe9f7, #b9cbe8 55%, #93aed6); border-color: #3d5a86; }
+  .card.spell .ctext { color: #2c4470; }
+  .card.bulwark { box-shadow: 0 7px 16px rgba(0,0,0,.55), inset 0 0 0 3px #8a8f98, inset 0 0 0 5px #565b63; }
+  #my-hand .card { margin: 0 -9px; transform-origin: 50% 130%; }
+  #my-hand .card.playable { cursor: pointer; box-shadow: 0 7px 16px rgba(0,0,0,.55), 0 0 0 2px rgba(255,215,106,.85), 0 0 16px rgba(255,190,60,.45); }
+  #my-hand .card.playable:hover, #my-hand .card.lifted {
+    transform: translateY(-34px) scale(1.14) rotate(0deg) !important; z-index: 9;
+    box-shadow: 0 18px 34px rgba(0,0,0,.65), 0 0 0 2px #ffd76a;
+  }
+  #my-hand .card.dim { filter: saturate(.45) brightness(.72); }
+  .back {
+    width: 52px; height: 74px; border-radius: 7px; flex: none; margin: 0 -7px;
+    background:
+      radial-gradient(circle at 50% 42%, rgba(255,190,110,.5) 0 7px, transparent 8px),
+      repeating-linear-gradient(45deg, #5e2438 0 6px, #4a1a2c 6px 12px);
+    border: 2px solid #c98f3d; box-shadow: 0 5px 12px rgba(0,0,0,.55);
+    display: grid; place-items: center; color: #f6c9dd; font-size: 20px;
+  }
+  .minion { width: 104px; height: 126px; cursor: default; }
+  .minion .art { height: 52px; font-size: 32px; }
+  .minion .cname { min-height: 14px; font-size: 11.5px; }
+  .minion .ctext { min-height: 13px; font-size: 9.5px; }
+  .minion.ready { cursor: pointer; box-shadow: 0 7px 16px rgba(0,0,0,.55), 0 0 0 2px #8fe388, 0 0 18px rgba(120,230,110,.55); }
+  .minion.selected { transform: translateY(-12px) scale(1.07); box-shadow: 0 16px 30px rgba(0,0,0,.6), 0 0 0 3px #ffd76a; }
+  .minion.sleepy { filter: saturate(.55) brightness(.8); }
+  .empty-slot {
+    width: 104px; height: 126px; border-radius: 11px; border: 2px dashed rgba(243,226,199,.16);
+    display: grid; place-items: center; color: rgba(243,226,199,.22); font-size: 22px;
+  }
+  /* ---------- side panels ---------- */
+  .panel {
+    position: absolute; z-index: 6; background: rgba(38,21,11,.88); border: 1.5px solid #b57e3a;
+    border-radius: 12px; padding: 10px 12px; box-shadow: 0 8px 22px rgba(0,0,0,.55);
+  }
+  #log { left: 22px; top: 216px; width: 196px; height: 196px; font-size: 11.5px; line-height: 1.5; overflow: hidden; }
+  #log h3, #scorebox h3 { font-size: 10px; letter-spacing: .26em; text-transform: uppercase; color: #d9a75e; margin-bottom: 6px; }
+  #log div { color: rgba(250,236,212,.95); }
+  #log div b { color: #ffd76a; font-weight: normal; }
+  #scorebox { right: 22px; top: 216px; width: 178px; font-size: 12.5px; line-height: 1.75; }
+  #scorebox .v { float: right; color: #ffd76a; }
+  #controls { right: 22px; bottom: 182px; width: 190px; text-align: center; }
+  #ember { font-size: 14px; letter-spacing: 1px; white-space: nowrap; color: #ffb84d; min-height: 22px; }
+  #ember .off { color: rgba(255,184,77,.25); }
+  button {
+    font-family: inherit; cursor: pointer; border-radius: 10px; border: 2px solid #c98f3d;
+    background: linear-gradient(180deg, #a85a18, #7c3c0c); color: #fff3da;
+    padding: 9px 14px; font-size: 14px; letter-spacing: .04em; width: 100%; margin-top: 7px;
+    box-shadow: 0 5px 12px rgba(0,0,0,.5); transition: filter .12s, transform .12s;
+  }
+  button:hover:not(:disabled) { filter: brightness(1.18); }
+  button:active:not(:disabled) { transform: translateY(1px); }
+  button:disabled { filter: saturate(.3) brightness(.65); cursor: default; }
+  button.ghost { background: rgba(60,36,18,.7); font-size: 12px; padding: 6px 10px; }
+  #banner {
+    position: absolute; left: 50%; top: 342px; transform: translate(-50%,-50%) scale(.9); z-index: 20;
+    font-size: 40px; letter-spacing: .12em; color: #ffe9bd; text-shadow: 0 3px 0 #7c3c0c, 0 8px 26px #000;
+    opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s; white-space: nowrap;
+  }
+  #banner.show { opacity: 1; transform: translate(-50%,-50%) scale(1); }
+  #hint {
+    position: absolute; left: 50%; bottom: 176px; transform: translateX(-50%); z-index: 15;
+    background: rgba(20,10,5,.88); border: 1px solid #c98f3d; border-radius: 999px;
+    padding: 6px 18px; font-size: 13.5px; color: #ffe9bd; display: none; white-space: nowrap;
+  }
+  .float-num {
+    position: absolute; z-index: 30; font-size: 30px; font-weight: bold; pointer-events: none;
+    text-shadow: 0 2px 3px #000, 0 0 14px rgba(0,0,0,.6); animation: floatUp 1.05s ease-out forwards;
+  }
+  @keyframes floatUp { to { transform: translateY(-58px); opacity: 0; } }
+  .pop { animation: pop .32s ease-out; }
+  @keyframes pop { 0% { transform: scale(.4) translateY(26px); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+  .lunge { animation: lunge .4s ease-in-out; }
+  @keyframes lunge { 40% { transform: translateY(-26px) scale(1.08); } }
+  /* ---------- overlays ---------- */
+  .overlay {
+    position: absolute; inset: 0; z-index: 40; display: grid; place-items: center;
+    background: radial-gradient(closest-side at 50% 44%, rgba(40,20,8,.42), rgba(16,8,4,.78));
+  }
+  .overlay .box { text-align: center; max-width: 780px; padding: 20px; }
+  .overlay h1 {
+    font-size: 74px; letter-spacing: .05em; line-height: 1.02; color: #ffe9bd;
+    text-shadow: 0 3px 0 #7c3c0c, 0 10px 38px rgba(255,140,40,.35), 0 14px 44px #000;
+  }
+  .overlay h2 { font-size: 16px; font-weight: normal; letter-spacing: .22em; white-space: nowrap; text-transform: uppercase; color: #e8b06a; margin: 10px 0 18px; }
+  .overlay p { font-size: 15.5px; line-height: 1.65; color: rgba(243,226,199,.92); }
+  .overlay .rules { display: flex; gap: 12px; justify-content: center; margin: 20px 0 6px; }
+  .overlay .rule {
+    width: 196px; background: rgba(26,14,8,.85); border: 1.5px solid #8a5a2b; border-radius: 12px;
+    padding: 12px 13px; font-size: 12.5px; line-height: 1.55; color: rgba(243,226,199,.88);
+  }
+  .overlay .rule b { display: block; color: #ffd76a; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; margin-bottom: 5px; }
+  .overlay button { width: auto; font-size: 19px; padding: 13px 42px; margin-top: 22px; border-radius: 12px; }
+  .stars { font-size: 44px; color: #ffd76a; letter-spacing: 10px; text-shadow: 0 4px 18px rgba(255,180,60,.5); }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div id="table">
+  <div id="felt"></div>
+  <div class="row" id="opp-hand"></div>
+  <div class="hero" id="opp-hero"></div>
+  <div class="board-label" style="top:198px">The Warden's guard</div>
+  <div class="row" id="opp-board"></div>
+  <div class="board-label" style="bottom:366px">Your creatures</div>
+  <div class="row" id="my-board"></div>
+  <div class="hero" id="my-hero"></div>
+  <div class="row" id="my-hand"></div>
+  <div class="panel" id="log"><h3>Battle log</h3><div id="log-lines"></div></div>
+  <div class="panel" id="scorebox"><h3>The duel</h3><div id="score-lines"></div></div>
+  <div class="panel" id="controls">
+    <div id="ember"></div>
+    <button id="kindle">✦ Kindle · 2 ember<br><small>deal 1 damage anywhere</small></button>
+    <button id="endturn">End turn</button>
+    <button class="ghost" id="concede">Concede · sound <span id="snd">on</span> (M)</button>
+  </div>
+  <div id="banner"></div>
+  <div id="hint"></div>
+  <div class="overlay" id="title"></div>
+  <div class="overlay hidden" id="end"></div>
+</div>
+<script>
+"use strict";
+/* ================= Emberfall Duels =================
+   A turn-based card battler. You are the Emberkeeper; across the table
+   sits the Cinder Warden. Spend ember to summon creatures and cast
+   spells, break through her Bulwarks, and bring her from 30 life to 0
+   before she does the same to you. One static page, no assets: every
+   card face is drawn with CSS gradients and a glyph. */
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+let seed = 1;
+function rnd() { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+const pick = a => a[Math.floor(rnd() * a.length)];
+
+/* kind: creature | spell. kw: bulwark (must be attacked first), swift (attacks at once).
+   fx runs on play: ping / volley / draw / heal / aoe / buff / bolt / mend. */
+const CARDS = {
+  imp:     { name: "Ember Imp",     cost: 1, kind: "creature", atk: 2, hp: 1, kw: ["swift"],   glyph: "♨", hue: ["#f2a541", "#8c3c10"], text: "Swift. It arrives already swinging." },
+  hound:   { name: "Ash Hound",     cost: 1, kind: "creature", atk: 1, hp: 2, kw: [],          glyph: "♞", hue: ["#b08968", "#5e4028"], text: "Loyal, singed, unbothered." },
+  sprite:  { name: "Cinder Sprite", cost: 2, kind: "creature", atk: 2, hp: 2, kw: [],          glyph: "✦", hue: ["#f6c453", "#a85a18"], text: "Arrival: deal 1 damage to a random enemy.", fx: "ping" },
+  pup:     { name: "Stoneback Pup", cost: 2, kind: "creature", atk: 1, hp: 4, kw: ["bulwark"], glyph: "⬢", hue: ["#9aa3ad", "#4c545e"], text: "Bulwark. Enemies must attack it first." },
+  archer:  { name: "Flame Archer",  cost: 3, kind: "creature", atk: 3, hp: 2, kw: [],          glyph: "➶", hue: ["#e86a4a", "#7c2410"], text: "Arrival: deal 2 damage to a random enemy.", fx: "volley" },
+  golem:   { name: "Moss Golem",    cost: 3, kind: "creature", atk: 2, hp: 5, kw: ["bulwark"], glyph: "♣", hue: ["#7fae5a", "#33511f"], text: "Bulwark. It naps standing up." },
+  knight:  { name: "Pyre Knight",   cost: 4, kind: "creature", atk: 4, hp: 3, kw: ["swift"],   glyph: "♜", hue: ["#e8b06a", "#8c5410"], text: "Swift. Her lance is always lit." },
+  serpent: { name: "Tide Serpent",  cost: 4, kind: "creature", atk: 3, hp: 5, kw: [],          glyph: "≈", hue: ["#4a90c2", "#1d4468"], text: "Arrival: draw a card.", fx: "draw" },
+  brute:   { name: "Obsidian Brute",cost: 5, kind: "creature", atk: 5, hp: 6, kw: ["bulwark"], glyph: "◆", hue: ["#6a5a8c", "#2c2145"], text: "Bulwark. The wall that walks." },
+  roc:     { name: "Storm Roc",     cost: 5, kind: "creature", atk: 4, hp: 4, kw: ["swift"],   glyph: "☁", hue: ["#8fb8d8", "#3d5a86"], text: "Swift. Thunder follows it home." },
+  phoenix: { name: "Elder Phoenix", cost: 6, kind: "creature", atk: 5, hp: 5, kw: [],          glyph: "☀", hue: ["#f28c3c", "#8c2c08"], text: "Arrival: deal 1 damage to all enemy creatures.", fx: "aoe1" },
+  titan:   { name: "Magma Titan",   cost: 7, kind: "creature", atk: 7, hp: 7, kw: ["bulwark"], glyph: "▲", hue: ["#d94a3e", "#5e140c"], text: "Bulwark. The mountain, annoyed." },
+  spark:   { name: "Spark",         cost: 1, kind: "spell", glyph: "⚡", hue: ["#f6c453", "#a85a18"], text: "Deal 2 damage to any target.", fx: "bolt2", target: "any" },
+  mend:    { name: "Mending Rain",  cost: 2, kind: "spell", glyph: "☂", hue: ["#7fc2a8", "#2c5e4a"], text: "Restore 6 life to your hero.", fx: "mend" },
+  blade:   { name: "Kindled Blade", cost: 2, kind: "spell", glyph: "⚔", hue: ["#e8a13c", "#7c3c0c"], text: "Give a friendly creature +2/+2.", fx: "buff", target: "friendly" },
+  wind:    { name: "Second Wind",   cost: 3, kind: "spell", glyph: "❧", hue: ["#a8d8b9", "#3d6e4a"], text: "Draw 2 cards.", fx: "draw2" },
+  storm:   { name: "Firestorm",     cost: 3, kind: "spell", glyph: "☄", hue: ["#e86a4a", "#7c1c08"], text: "Deal 2 damage to all enemy creatures.", fx: "aoe2" },
+  starfall:{ name: "Starfall",      cost: 4, kind: "spell", glyph: "★", hue: ["#8c7fd8", "#33255e"], text: "Deal 5 damage to any target.", fx: "bolt5", target: "any" },
+};
+const MY_DECK = ["imp","imp","hound","sprite","sprite","pup","pup","spark","spark","archer","archer",
+  "golem","mend","blade","blade","knight","knight","serpent","wind","storm","brute","roc","phoenix","starfall","titan"];
+const HER_DECK = ["hound","hound","imp","pup","sprite","spark","golem","golem","archer","blade","mend",
+  "knight","serpent","serpent","storm","wind","brute","brute","roc","starfall","phoenix","titan","spark","pup"];
+
+let uid = 1;
+function makeCard(id) { return { uid: uid++, id, ...CARDS[id] }; }
+function makeMinion(card) {
+  return { uid: card.uid, id: card.id, name: card.name, atk: card.atk, hp: card.hp, maxHp: card.hp,
+           kw: [...card.kw], glyph: card.glyph, hue: card.hue, text: card.text,
+           ready: card.kw.includes("swift"), justPlayed: true };
+}
+function newSide(deckIds) {
+  return { hp: 30, maxHp: 30, ember: 0, emberMax: 0, deck: shuffle(deckIds.map(makeCard)),
+           hand: [], board: [], fatigue: 0, kindled: false };
+}
+let G = null;
+function newGame(seedValue) {
+  seed = seedValue || (Date.now() % 2147483646) + 1;
+  G = { me: newSide(MY_DECK), her: newSide(HER_DECK), turn: 0, phase: "title",
+        selected: null, targeting: null, log: [], dealt: 0, taken: 0, played: 0, busy: false };
+  for (let i = 0; i < 4; i++) draw(G.me, true);
+  for (let i = 0; i < 4; i++) draw(G.her, true);
+  log("The Warden shuffles a deck of cinders. <b>Your move, Emberkeeper.</b>");
+}
+function draw(side, silent) {
+  if (!side.deck.length) {
+    side.fatigue++; side.hp -= side.fatigue;
+    if (!silent) log(`An empty deck bites for <b>${side.fatigue}</b>.`);
+    return;
+  }
+  if (side.hand.length >= 8) { const c = side.deck.pop(); if (!silent) log(`${c.name} burns away — hand full.`); return; }
+  side.hand.push(side.deck.pop());
+}
+function log(html) { G.log.unshift(html); G.log = G.log.slice(0, 9); }
+
+/* ---------- sound: tiny WebAudio blips, no files ---------- */
+let audio = null, soundOn = true;
+function tone(freq, dur, type, gain) {
+  if (!soundOn) return;
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.type = type || "triangle"; o.frequency.value = freq;
+    g.gain.setValueAtTime(gain || 0.06, audio.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + dur);
+    o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + dur);
+  } catch (e) { /* silent table */ }
+}
+const sfx = {
+  play: () => { tone(392, .16); setTimeout(() => tone(587, .2), 70); },
+  hit:  () => tone(140, .18, "sawtooth", .05),
+  hurt: () => tone(196, .22, "square", .04),
+  spell:() => { tone(880, .14, "sine", .05); setTimeout(() => tone(1175, .18, "sine", .04), 80); },
+  turn: () => tone(330, .14),
+  win:  () => [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, .34), i * 140)),
+  lose: () => [392, 330, 262, 196].forEach((f, i) => setTimeout(() => tone(f, .36), i * 160)),
+};
+
+/* ---------- rendering ---------- */
+function artStyle(c) { return `background:radial-gradient(circle at 50% 32%, ${c.hue[0]}, ${c.hue[1]} 78%);color:rgba(255,246,228,.92);text-shadow:0 3px 10px rgba(0,0,0,.55)`; }
+function cardHTML(c, cls, attrs) {
+  const stats = c.kind === "creature"
+    ? `<div class="stats"><span class="pip atk">${c.atk}</span><span class="pip life">${c.hp}</span></div>` : "";
+  return `<div class="card ${c.kind === "spell" ? "spell" : ""} ${cls || ""}" ${attrs || ""} title="${c.name} — ${c.text}">
+    <span class="cost"><b>${c.cost}</b></span>
+    <div class="art" style="${artStyle(c)}">${c.glyph}</div>
+    <div class="cname">${c.name}</div><div class="ctext">${c.text}</div>${stats}</div>`;
+}
+function minionHTML(m, mine) {
+  const cls = ["minion", m.kw.includes("bulwark") ? "bulwark" : "",
+    mine && m.ready && G.phase === "mine" && !G.busy ? "ready" : "",
+    mine && !m.ready ? "sleepy" : "",
+    G.selected === m.uid ? "selected" : "",
+    isTarget(m, mine) ? "targetable" : "", m.justPlayed ? "pop" : ""].join(" ");
+  return `<div class="card ${cls}" data-minion="${m.uid}" data-mine="${mine ? 1 : 0}" title="${m.name} — ${m.text}">
+    <div class="art" style="${artStyle(m)}">${m.glyph}</div>
+    <div class="cname">${m.name}</div>
+    <div class="ctext">${m.kw.length ? m.kw.map(k => k[0].toUpperCase() + k.slice(1)).join(" · ") : "&nbsp;"}</div>
+    <div class="stats"><span class="pip atk">${m.atk}</span>
+    <span class="pip life ${m.hp < m.maxHp ? "hurt" : ""}">${m.hp}</span></div></div>`;
+}
+function heroHTML(side, mine) {
+  const t = isTarget("hero", mine) ? "targetable" : "";
+  return `<div class="portrait ${t}" data-hero="${mine ? "me" : "her"}">${mine ? "☀" : "☾"}
+      <span class="hp">${Math.max(0, side.hp)}</span></div>
+    <div class="name">${mine ? "You, the Emberkeeper" : "The Cinder Warden"}</div>
+    <div class="sub">${mine ? "keeper of the last fire" : "she collects extinguished things"}</div>`;
+}
+function isTarget(what, mine) {
+  const t = G.targeting; if (!t) return false;
+  if (t.mode === "attack") return !mine && (what === "hero" ? !G.her.board.some(m => m.kw.includes("bulwark"))
+    : !G.her.board.some(m => m.kw.includes("bulwark")) || what.kw.includes("bulwark"));
+  if (t.mode === "any") return true;
+  if (t.mode === "friendly") return mine && what !== "hero";
+  return false;
+}
+function render() {
+  $("opp-hand").innerHTML = G.her.hand.map(() => `<div class="back">✦</div>`).join("");
+  $("opp-hero").innerHTML = heroHTML(G.her, false);
+  $("my-hero").innerHTML = heroHTML(G.me, true);
+  const slots = (board, mine) => board.map(m => minionHTML(m, mine)).join("") +
+    Array.from({ length: Math.max(0, 3 - board.length) }, () => `<div class="empty-slot">✦</div>`).join("");
+  $("opp-board").innerHTML = slots(G.her.board, false);
+  $("my-board").innerHTML = slots(G.me.board, true);
+  const n = G.me.hand.length;
+  $("my-hand").innerHTML = G.me.hand.map((c, i) => {
+    const playable = G.phase === "mine" && !G.busy && c.cost <= G.me.ember &&
+      (c.kind === "spell" || G.me.board.length < 6);
+    const rot = (i - (n - 1) / 2) * 3.2, lift = Math.abs(i - (n - 1) / 2) * 3 - 4;
+    return cardHTML(c, `${playable ? "playable" : "dim"} ${G.targeting && G.targeting.uid === c.uid ? "lifted" : ""}`,
+      `data-hand="${c.uid}" style="transform:rotate(${rot}deg) translateY(${lift}px)"`);
+  }).join("");
+  $("ember").innerHTML = Array.from({ length: G.me.emberMax }, (_, i) =>
+    `<span class="${i < G.me.ember ? "" : "off"}">◆</span>`).join("") +
+    ` <small>${G.me.ember}/${G.me.emberMax} ember</small>`;
+  $("kindle").disabled = !(G.phase === "mine" && !G.busy && G.me.ember >= 2 && !G.me.kindled);
+  $("endturn").disabled = !(G.phase === "mine" && !G.busy);
+  $("endturn").textContent = G.phase === "mine" ? "End turn" : "Warden's turn…";
+  $("log-lines").innerHTML = G.log.map(l => `<div>${l}</div>`).join("");
+  $("score-lines").innerHTML =
+    `Turn <span class="v">${Math.max(1, G.turn)}</span><br>` +
+    `Your life <span class="v">${Math.max(0, G.me.hp)} / 30</span><br>` +
+    `Warden's life <span class="v">${Math.max(0, G.her.hp)} / 30</span><br>` +
+    `Damage dealt <span class="v">${G.dealt}</span><br>` +
+    `Cards in deck <span class="v">${G.me.deck.length} · hers ${G.her.deck.length}</span><br>` +
+    `Her ember <span class="v">${G.her.ember}/${G.her.emberMax}</span>`;
+  const hint = $("hint");
+  if (G.targeting) {
+    hint.style.display = "block";
+    hint.textContent = G.targeting.mode === "attack" ? "Choose a target — glowing foes can be struck. Esc cancels."
+      : G.targeting.mode === "friendly" ? "Choose one of your creatures. Esc cancels."
+      : "Choose any target — creature or hero. Esc cancels.";
+  } else hint.style.display = "none";
+  G.me.board.concat(G.her.board).forEach(m => m.justPlayed = false);
+}
+function banner(text) {
+  const b = $("banner"); b.textContent = text; b.classList.add("show");
+  setTimeout(() => b.classList.remove("show"), 1150);
+}
+function floatNum(el, text, color) {
+  if (!el) return;
+  const t = $("table").getBoundingClientRect(), r = el.getBoundingClientRect();
+  const d = document.createElement("div");
+  d.className = "float-num"; d.textContent = text; d.style.color = color;
+  d.style.left = (r.left - t.left + r.width / 2 - 16) + "px";
+  d.style.top = (r.top - t.top + 6) + "px";
+  $("table").appendChild(d); setTimeout(() => d.remove(), 1100);
+}
+const elOf = m => document.querySelector(`[data-minion="${m.uid}"]`);
+const heroEl = mine => document.querySelector(`[data-hero="${mine ? "me" : "her"}"]`);
+
+/* ---------- combat plumbing ---------- */
+function damageHero(side, mine, amount) {
+  side.hp -= amount;
+  if (mine) G.taken += amount; else G.dealt += amount;
+  floatNum(heroEl(mine), "-" + amount, "#ff8a7a");
+  const h = $(mine ? "my-hero" : "opp-hero");
+  h.classList.remove("shake"); void h.offsetWidth; h.classList.add("shake");
+  sfx.hurt();
+}
+function damageMinion(m, amount) {
+  m.hp -= amount;
+  floatNum(elOf(m), "-" + amount, "#ff8a7a");
+  sfx.hit();
+}
+function sweep() {
+  for (const side of [G.me, G.her]) {
+    const dead = side.board.filter(m => m.hp <= 0);
+    dead.forEach(m => log(`<b>${m.name}</b> crumbles to ash.`));
+    side.board = side.board.filter(m => m.hp > 0);
+  }
+}
+function checkEnd() {
+  if (G.phase === "over") return true;
+  if (G.her.hp <= 0 || G.me.hp <= 0) {
+    G.phase = "over"; G.targeting = null; G.selected = null;
+    const won = G.her.hp <= 0 && G.me.hp > 0;
+    render(); showEnd(won);
+    won ? sfx.win() : sfx.lose();
+    return true;
+  }
+  return false;
+}
+function applyFx(card, mine) {
+  const me = mine ? G.me : G.her, foe = mine ? G.her : G.me;
+  const randomEnemy = () => {
+    const targets = [...foe.board.map(m => ({ m })), { hero: true }];
+    return pick(targets);
+  };
+  switch (card.fx) {
+    case "ping": case "volley": {
+      const dmg = card.fx === "ping" ? 1 : 2, t = randomEnemy();
+      if (t.hero) damageHero(foe, !mine, dmg); else damageMinion(t.m, dmg);
+      log(`${card.name} singes ${t.hero ? "the opposing hero" : `<b>${t.m.name}</b>`} for ${dmg}.`);
+      break;
+    }
+    case "draw": draw(me); log(`${card.name} surfaces with a card.`); break;
+    case "draw2": draw(me); draw(me); log("A second wind — two cards drawn."); break;
+    case "mend": me.hp = Math.min(me.maxHp, me.hp + 6);
+      floatNum(heroEl(mine), "+6", "#9fe8a8"); log("Mending Rain restores 6 life."); break;
+    case "aoe1": case "aoe2": {
+      const dmg = card.fx === "aoe1" ? 1 : 2;
+      [...foe.board].forEach(m => damageMinion(m, dmg));
+      log(`${card.name} scorches every enemy creature for ${dmg}.`);
+      break;
+    }
+  }
+  sweep();
+}
+function playCard(side, mine, card, target) {
+  side.ember -= card.cost;
+  side.hand = side.hand.filter(c => c.uid !== card.uid);
+  if (mine) G.played++;
+  if (card.kind === "creature") {
+    const m = makeMinion(card);
+    side.board.push(m);
+    log(`${mine ? "You summon" : "The Warden summons"} <b>${card.name}</b> (${card.atk}/${card.hp}).`);
+    sfx.play(); render();
+    if (card.fx) { applyFx(card, mine); render(); }
+  } else {
+    log(`${mine ? "You cast" : "The Warden casts"} <b>${card.name}</b>.`);
+    sfx.spell();
+    if (card.fx === "bolt2" || card.fx === "bolt5") {
+      const dmg = card.fx === "bolt2" ? 2 : 5;
+      if (target === "hero-me") damageHero(G.me, true, dmg);
+      else if (target === "hero-her") damageHero(G.her, false, dmg);
+      else if (target) damageMinion(target, dmg);
+      sweep();
+    } else if (card.fx === "buff" && target) {
+      target.atk += 2; target.hp += 2; target.maxHp += 2;
+      floatNum(elOf(target), "+2/+2", "#ffd76a");
+      log(`<b>${target.name}</b> takes up a Kindled Blade.`);
+    } else applyFx(card, mine);
+    render();
+  }
+  return checkEnd();
+}
+function attack(attacker, mine, target) {
+  const foe = mine ? G.her : G.me;
+  attacker.ready = false;
+  const el = elOf(attacker);
+  if (el) { el.classList.remove("lunge"); void el.offsetWidth; el.classList.add("lunge"); }
+  if (target === "hero") {
+    log(`<b>${attacker.name}</b> strikes ${mine ? "the Warden" : "you"} for ${attacker.atk}.`);
+    damageHero(foe, !mine, attacker.atk);
+  } else {
+    log(`<b>${attacker.name}</b> (${attacker.atk}/${attacker.hp}) trades with <b>${target.name}</b> (${target.atk}/${target.hp}).`);
+    damageMinion(target, attacker.atk);
+    damageMinion(attacker, target.atk);
+    sweep();
+  }
+  render();
+  return checkEnd();
+}
+
+/* ---------- the Warden's mind ---------- */
+const wait = ms => new Promise(r => setTimeout(r, ms));
+async function wardenTurn() {
+  G.phase = "hers"; G.busy = true; G.selected = null; G.targeting = null;
+  startTurn(G.her); banner("The Warden stirs"); sfx.turn(); render();
+  await wait(850);
+  // cast removal / burn when it pays, then summon the priciest she can
+  let guard = 0;
+  while (guard++ < 8 && G.phase !== "over") {
+    const hand = [...G.her.hand].sort((a, b) => b.cost - a.cost);
+    let acted = false;
+    for (const c of hand) {
+      if (c.cost > G.her.ember) continue;
+      if (c.kind === "creature" && G.her.board.length < 6) { playCard(G.her, false, c); acted = true; break; }
+      if (c.fx === "storm" || c.fx === "aoe2") {
+        if (G.me.board.length >= 2) { playCard(G.her, false, c); acted = true; break; } continue;
+      }
+      if (c.fx === "bolt2" || c.fx === "bolt5") {
+        const dmg = c.fx === "bolt2" ? 2 : 5;
+        const kill = G.me.board.filter(m => m.hp <= dmg).sort((a, b) => b.atk - a.atk)[0];
+        if (kill && kill.atk >= 3) { playCard(G.her, false, c, kill); acted = true; break; }
+        if (G.me.hp <= dmg) { playCard(G.her, false, c, "hero-me"); acted = true; break; }
+        continue;
+      }
+      if (c.fx === "buff" && G.her.board.length) {
+        playCard(G.her, false, c, [...G.her.board].sort((a, b) => b.hp - a.hp)[0]); acted = true; break;
+      }
+      if (c.fx === "mend" && G.her.hp <= 18) { playCard(G.her, false, c); acted = true; break; }
+      if (c.fx === "draw2") { playCard(G.her, false, c); acted = true; break; }
+    }
+    if (!acted) break;
+    render(); await wait(620);
+    if (checkEnd()) return;
+  }
+  // attacks: clear Bulwarks, take good trades, otherwise go for the hero
+  for (const m of [...G.her.board]) {
+    if (G.phase === "over" || !m.ready || m.hp <= 0) continue;
+    const bulwarks = G.me.board.filter(x => x.kw.includes("bulwark"));
+    let target = "hero";
+    if (bulwarks.length) target = bulwarks.sort((a, b) => a.hp - b.hp)[0];
+    else {
+      const trade = G.me.board.filter(x => x.hp <= m.atk && x.atk >= 3 && x.atk > m.hp - 1)
+        .sort((a, b) => b.atk - a.atk)[0];
+      if (trade && G.me.hp > m.atk + 6) target = trade;
+    }
+    attack(m, false, target);
+    await wait(640);
+    if (checkEnd()) return;
+  }
+  // Kindle: pick off a 1-life creature, else chip the hero
+  if (G.her.ember >= 2 && !G.her.kindled && G.phase !== "over") {
+    const prey = G.me.board.find(m => m.hp === 1 && m.atk >= 2);
+    G.her.ember -= 2; G.her.kindled = true;
+    log("The Warden <b>Kindles</b> a coal and flicks it across the table.");
+    if (prey) { damageMinion(prey, 1); sweep(); } else damageHero(G.me, true, 1);
+    render(); await wait(560);
+    if (checkEnd()) return;
+  }
+  G.busy = false;
+  startTurn(G.me); G.phase = "mine"; G.turn++;
+  banner("Your turn"); sfx.turn(); render();
+}
+function startTurn(side) {
+  side.emberMax = Math.min(10, side.emberMax + 1);
+  side.ember = side.emberMax;
+  side.kindled = false;
+  side.board.forEach(m => m.ready = true);
+  draw(side);
+}
+function endMyTurn() {
+  if (G.phase !== "mine" || G.busy) return;
+  G.selected = null; G.targeting = null;
+  log("You bank your ember and pass.");
+  wardenTurn();
+}
+
+/* ---------- screens ---------- */
+function showTitle() {
+  $("title").innerHTML = `<div class="box">
+    <h1>Emberfall<br>Duels</h1>
+    <h2>a card battler against the Cinder Warden</h2>
+    <p>She has come to collect the last fire in the valley, and she brought a deck.
+    Spend <b>ember</b> to summon creatures and cast spells, hide behind
+    <b>Bulwarks</b>, strike with <b>Swift</b> wings — and bring the Warden
+    from 30 life to none before your own flame gutters out.</p>
+    <div class="rules">
+      <div class="rule"><b>◆ Ember</b>Your ember grows by one each turn and refills. Cards cost ember; unspent ember is lost.</div>
+      <div class="rule"><b>⚔ Attack</b>Click a glowing creature, then a glowing foe. Bulwarks must be attacked first. Swift creatures strike at once.</div>
+      <div class="rule"><b>✦ Kindle</b>Once a turn, 2 ember deals 1 damage anywhere — finish a creature, or chip her life.</div>
+    </div>
+    <button id="start">Take your seat</button>
+    <p style="margin-top:14px;font-size:12.5px;opacity:.75">Mouse, or keys 1–8 to pick a card · Space ends the turn · Esc cancels · M mutes</p>
+  </div>`;
+  $("title").classList.remove("hidden");
+  $("start").onclick = () => {
+    $("title").classList.add("hidden");
+    G.phase = "mine"; G.turn = 1; startTurn(G.me);
+    banner("Your turn"); sfx.play(); render();
+  };
+}
+function showEnd(won) {
+  const stars = won ? (G.me.hp >= 20 ? 3 : G.me.hp >= 10 ? 2 : 1) : 0;
+  $("end").innerHTML = `<div class="box">
+    <div class="stars">${won ? "★★★".slice(0, stars) + "☆☆☆".slice(0, 3 - stars) : "☾"}</div>
+    <h1>${won ? "The fire holds" : "The fire goes out"}</h1>
+    <h2>${won ? "the Warden retreats into the ash" : "the Warden collects another ember"}</h2>
+    <p>${won
+      ? `You broke her guard in ${G.turn} turns with ${G.me.hp} life to spare, dealing ${G.dealt} damage and playing ${G.played} cards. Somewhere below the valley, a hearth stays lit tonight.`
+      : `She wore you down over ${G.turn} turns. You dealt ${G.dealt} damage and played ${G.played} cards — trade earlier, guard your life, and Kindle her stragglers.`}</p>
+    <button id="again">Shuffle up and duel again</button>
+  </div>`;
+  $("end").classList.remove("hidden");
+  $("again").onclick = () => { $("end").classList.add("hidden"); newGame(); showTitle(); render(); };
+}
+
+/* ---------- input ---------- */
+function findMinion(uid) {
+  const m = G.me.board.find(x => x.uid === uid);
+  return m ? { m, mine: true } : { m: G.her.board.find(x => x.uid === uid), mine: false };
+}
+function clickHand(uid) {
+  if (G.phase !== "mine" || G.busy) return;
+  const c = G.me.hand.find(x => x.uid === uid);
+  if (!c || c.cost > G.me.ember) return;
+  if (c.kind === "creature") {
+    if (G.me.board.length >= 6) { banner("Your side is full"); return; }
+    G.selected = null; G.targeting = null;
+    playCard(G.me, true, c);
+  } else if (c.target) {
+    if (c.target === "friendly" && !G.me.board.length) { banner("No creature to bless"); return; }
+    G.selected = null;
+    G.targeting = { mode: c.target, uid: c.uid, card: c };
+    render();
+  } else {
+    G.selected = null; G.targeting = null;
+    playCard(G.me, true, c);
+  }
+}
+function clickTarget(what, mine) {
+  const t = G.targeting;
+  if (!t || !isTarget(what, mine)) return false;
+  if (t.mode === "attack") {
+    const attacker = G.me.board.find(m => m.uid === t.uid);
+    G.selected = null; G.targeting = null;
+    if (attacker) attack(attacker, true, what === "hero" ? "hero" : what);
+  } else if (t.mode === "kindle") {
+    G.me.ember -= 2; G.me.kindled = true; G.targeting = null;
+    log("You <b>Kindle</b> a coal across the table.");
+    if (what === "hero") damageHero(mine ? G.me : G.her, mine, 1);
+    else { damageMinion(what, 1); sweep(); }
+    sfx.spell(); render(); checkEnd();
+  } else if (t.card) {
+    const target = what === "hero" ? (mine ? "hero-me" : "hero-her") : what;
+    G.targeting = null;
+    playCard(G.me, true, t.card, target);
+  }
+  return true;
+}
+$("table").addEventListener("click", e => {
+  if (G.phase !== "mine" || G.busy) return;
+  const handEl = e.target.closest("[data-hand]");
+  const minEl = e.target.closest("[data-minion]");
+  const heroElClicked = e.target.closest("[data-hero]");
+  if (handEl) { clickHand(+handEl.dataset.hand); return; }
+  if (minEl) {
+    const { m, mine } = findMinion(+minEl.dataset.minion);
+    if (!m) return;
+    if (clickTarget(m, mine)) return;
+    if (mine && m.ready) {
+      G.selected = m.uid;
+      G.targeting = { mode: "attack", uid: m.uid };
+      render();
+    }
+    return;
+  }
+  if (heroElClicked) {
+    if (clickTarget("hero", heroElClicked.dataset.hero === "me")) return;
+  }
+  if (G.targeting) { G.targeting = null; G.selected = null; render(); }
+});
+$("endturn").onclick = endMyTurn;
+$("kindle").onclick = () => {
+  if (G.phase !== "mine" || G.busy || G.me.ember < 2 || G.me.kindled) return;
+  G.selected = null; G.targeting = { mode: "kindle" }; render();
+};
+$("concede").onclick = () => {
+  if (G.phase === "over" || G.phase === "title") return;
+  G.me.hp = 0; log("You tip your king of coals and concede."); checkEnd();
+};
+document.addEventListener("keydown", e => {
+  if (e.key === "m" || e.key === "M") {
+    soundOn = !soundOn; $("snd").textContent = soundOn ? "on" : "off"; return;
+  }
+  if (G.phase !== "mine" || G.busy) return;
+  if (e.key === "Escape") { G.targeting = null; G.selected = null; render(); }
+  else if (e.key === " ") { e.preventDefault(); endMyTurn(); }
+  else if (/^[1-8]$/.test(e.key)) {
+    const c = G.me.hand[+e.key - 1];
+    if (c) clickHand(c.uid);
+  }
+});
+
+/* ---------- staged tableaus for screenshots (?shot=…) ---------- */
+function stage(shot) {
+  newGame(20261218);
+  const put = (side, id, hp, ready) => {
+    const m = makeMinion(makeCard(id));
+    if (hp) { m.hp = hp; }
+    m.ready = ready; m.justPlayed = false;
+    side.board.push(m); return m;
+  };
+  const hand = (side, ids) => { side.hand = ids.map(makeCard); };
+  G.turn = 6; G.dealt = 13; G.played = 9;
+  G.me.hp = 22; G.her.hp = 17;
+  G.me.emberMax = 6; G.me.ember = 4; G.her.emberMax = 6; G.her.ember = 0;
+  put(G.her, "golem", 3, false); put(G.her, "archer", 2, false); put(G.her, "roc", 4, false);
+  put(G.me, "knight", 3, true); put(G.me, "pup", 4, true); put(G.me, "serpent", 4, true);
+  hand(G.her, ["brute", "spark", "titan", "mend"]);
+  hand(G.me, ["storm", "sprite", "starfall", "imp", "blade"]);
+  G.log = [
+    "The Warden summons <b>Storm Roc</b> (4/4).",
+    "<b>Pyre Knight</b> strikes the Warden for 4.",
+    "You cast <b>Spark</b> — <b>Moss Golem</b> is singed.",
+    "The Warden <b>Kindles</b> a coal across the table.",
+  ];
+  if (shot === "title") { G.phase = "title"; render(); showTitle(); return; }
+  G.phase = "mine";
+  if (shot === "play") {
+    const knight = G.me.board[0];
+    G.selected = knight.uid; G.targeting = { mode: "attack", uid: knight.uid };
+  }
+  if (shot === "clash") {
+    G.me.board.push(makeMinion(makeCard("phoenix")));
+    G.her.board[1].hp = 1; G.her.board[2].hp = 3;
+    G.log.unshift("<b>Elder Phoenix</b> arrives in a sheet of flame — every enemy creature burns for 1.");
+    G.me.ember = 1;
+  }
+  if (shot === "win") {
+    G.her.hp = 0; G.me.hp = 19; G.turn = 9; G.dealt = 31; G.played = 14;
+    G.phase = "over"; render(); showEnd(true); return;
+  }
+  if (shot === "loss") {
+    G.me.hp = 0; G.her.hp = 8; G.turn = 11; G.dealt = 22; G.played = 13;
+    G.phase = "over"; render(); showEnd(false); return;
+  }
+  render();
+}
+const shot = new URLSearchParams(location.search).get("shot");
+if (shot) stage(shot);
+else { newGame(); render(); showTitle(); }
+</script>
+</body>
+</html>
